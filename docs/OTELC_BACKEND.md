@@ -31,7 +31,7 @@ The CI workflow uses the exact commit rather than a moving upstream branch.
 
 | Area | Current behavior |
 | --- | --- |
-| Toolchain | OTelPlan requires Go 1.27.5 or a later 1.27.x patch. Generated runtime module declares Go 1.25 with pinned dependencies. |
+| Toolchain | OTelPlan requires Go 1.27.5 or a later 1.27.x patch. The generated runtime module declares Go 1.26, the minimum for its pinned OpenTelemetry Go 1.47.0 dependencies. |
 | Platforms | Linux is the supported platform, covered by CI and real backend E2E. |
 | Selection | Exact importable-package functions and value/pointer receiver methods with Go bodies. |
 | Context | A non-nil unique `context.Context` argument is replaced with the child context. Nil arguments stay nil and skip instrumentation. Explicit root strategies are supported. |
@@ -137,6 +137,16 @@ the verified backend, checks artifact integrity again, hashes outputs, and
 publishes them. Temporary copies are removed. Neither command writes resolution
 lock state. See [CLI contracts](CLI.md#lock-ownership) for independent ownership
 of lock resolution and build metadata.
+
+If the generated runtime requires a newer Go version than the workspace
+declares, build raises the directive in the disposable copy. It preserves the
+workspace's Go compatibility defaults and leaves the original workspace and
+module files intact.
+
+If the pinned runtime would change an older OpenTelemetry dependency selected
+by the application, the existing module selection check rejects the build.
+Update the application's dependency graph explicitly and review lock drift
+before rebuilding.
 
 ## Vendor builds
 

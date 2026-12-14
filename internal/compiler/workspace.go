@@ -236,7 +236,13 @@ func copyVerifiedWorkspaceRuntime(ctx context.Context, original model.Artifacts,
 
 func writeIsolatedWorkspace(request WorkspaceRequest, runtimeDir string,
 	relocations map[string]string, parent string) error {
-	workspace, err := RelocateWorkspaceManifest(request.Workspace, request.OriginalWorkspaceDir, runtimeDir, relocations)
+	runtime, err := readWorkspaceSourceModule(runtimeDir, nil)
+	if err != nil {
+		return fmt.Errorf("read generated runtime module: %w", err)
+	}
+
+	workspace, err := relocateWorkspaceManifest(request.Workspace, request.OriginalWorkspaceDir,
+		runtimeDir, relocations, runtime.Go)
 	if err != nil {
 		return err
 	}

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/DiLRandI/OTelPlan/internal/compiler"
+	"golang.org/x/mod/modfile"
 )
 
 type workspacePreparationFixture struct {
@@ -89,6 +90,74 @@ func TestPrepareWorkspace(t *testing.T) {
 	}
 
 	assertPreparedWorkspaceCopies(t, fixture, prepared)
+	assertPreparedWorkspaceGoVersion(t, prepared, "1.26.0", "go1.25.0")
+}
+
+func TestPrepareWorkspacePreservesNewerGoDirective(t *testing.T) {
+	t.Parallel()
+
+	fixture := newWorkspacePreparationFixture(t)
+	fixture.request.Workspace = []byte("go 1.27.0\nuse .\n")
+
+	prepared, err := compiler.PrepareWorkspace(t.Context(), fixture.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertPreparedWorkspaceGoVersion(t, prepared, "1.27.0", "")
+	assertCopySourceUnchanged(t, fixture.root, fixture.files)
+}
+
+func TestPrepareWorkspacePreservesExplicitGoDefaults(t *testing.T) {
+	t.Parallel()
+
+	fixture := newWorkspacePreparationFixture(t)
+	fixture.request.Workspace = []byte("go 1.25.0\ngodebug default=go1.24\nuse .\n")
+
+	prepared, err := compiler.PrepareWorkspace(t.Context(), fixture.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertPreparedWorkspaceGoVersion(t, prepared, "1.26.0", "go1.24")
+	assertCopySourceUnchanged(t, fixture.root, fixture.files)
+}
+
+func assertPreparedWorkspaceGoVersion(t *testing.T, prepared compiler.PreparedWorkspace, want, wantDefault string) {
+	t.Helper()
+
+	root, err := os.OpenRoot(prepared.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	data, err := root.ReadFile("go.work")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	work, err := modfile.ParseWork("go.work", data, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if work.Go == nil || work.Go.Version != want {
+		t.Fatalf("isolated workspace Go version differs from %s: %s", want, data)
+	}
+
+	gotDefault := ""
+
+	for _, setting := range work.Godebug {
+		if setting.Key == "default" {
+			gotDefault = setting.Value
+		}
+	}
+
+	if gotDefault != wantDefault {
+		t.Fatalf("isolated workspace compatibility default is %q, want %q", gotDefault, wantDefault)
+	}
 }
 
 func assertPreparedWorkspaceCopies(t *testing.T, fixture workspacePreparationFixture,

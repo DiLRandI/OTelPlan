@@ -14,6 +14,12 @@ the CLI and separately installed backend with the patched toolchain, then
 review toolchain-related lock drift using the
 [upgrade procedure](COMPATIBILITY.md#reviewing-an-upgrade).
 
+Generated hooks now pin OpenTelemetry Go 1.47.0, which fixes
+[GO-2026-6974](https://pkg.go.dev/vuln/GO-2026-6974) and
+[GO-2026-6975](https://pkg.go.dev/vuln/GO-2026-6975). The generated module now
+declares Go 1.26. Regenerate existing bundles and rebuild instrumented binaries.
+Applications select their own OpenTelemetry SDK and exporters.
+
 ### Fixes
 
 - Recheck earlier generated output before removing it during `compile --clean`.

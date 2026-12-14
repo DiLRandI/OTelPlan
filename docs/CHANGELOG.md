@@ -8,10 +8,17 @@ and [tags](https://github.com/DiLRandI/OTelPlan/tags) for existing records.
 
 ### Toolchain security baseline
 
-Builds now require Go 1.27.4 or a later 1.27.x patch. Go 1.27.3 fails the current
-vulnerability gate for `GO-2026-6859`. Rebuild the CLI and separately installed
-backend with the patched toolchain, and review toolchain-related lock drift using
-the [upgrade procedure](COMPATIBILITY.md#reviewing-an-upgrade).
+Builds now require Go 1.27.5 or a later 1.27.x patch. The December 2026
+release scan found standard-library vulnerabilities on Go 1.27.4. Rebuild
+the CLI and separately installed backend with the patched toolchain, then
+review toolchain-related lock drift using the
+[upgrade procedure](COMPATIBILITY.md#reviewing-an-upgrade).
+
+Generated hooks now pin OpenTelemetry Go 1.47.0, which fixes
+[GO-2026-6974](https://pkg.go.dev/vuln/GO-2026-6974) and
+[GO-2026-6975](https://pkg.go.dev/vuln/GO-2026-6975). The generated module now
+declares Go 1.26. Regenerate existing bundles and rebuild instrumented binaries.
+Applications select their own OpenTelemetry SDK and exporters.
 
 ### Fixes
 

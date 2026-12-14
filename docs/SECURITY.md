@@ -28,13 +28,14 @@ in the [support matrix](OTELC_BACKEND.md#support-matrix).
 
 ## Toolchain security baseline
 
-Build and validate with Go 1.27.4 or a later patched 1.27.x toolchain. The module
-requires at least 1.27.4 so an older local toolchain cannot silently build the CLI.
-The [Go vulnerability database advisory](https://pkg.go.dev/vuln/GO-2026-6859)
-identifies a `net/http` HTTP/1 server race fixed in 1.27.4. The full test scan on
-1.27.3 reported it; both source/test and CLI module scans passed on 1.27.4 with
-scanner v1.9.0 in a 2026-11-14 scan. This is scanner evidence, not a claim
-that the CLI exposes the advisory's HTTP server attack path.
+Build and validate with Go 1.27.5 or a later patched 1.27.x toolchain.
+The module requires at least 1.27.5. The December 2026 release scan reported
+[GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038),
+[GO-2026-7049](https://pkg.go.dev/vuln/GO-2026-7049),
+[GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051), and
+[GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052) on Go 1.27.4.
+The affected standard-library packages were fixed in
+[Go 1.27.5](https://go.dev/doc/devel/release#go1.27.5).
 
 Rebuild existing executables and the separately installed OTelC backend with the
 patched toolchain. A toolchain patch can make resolution locks stale because Go

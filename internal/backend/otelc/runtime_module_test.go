@@ -113,7 +113,7 @@ func checkRuntimeModuleIdentity(t *testing.T, data []byte) {
 		t.Fatalf("parse generated go.mod: %v", err)
 	}
 
-	if module.Module.Mod.Path != "example.com/generated" || module.Go.Version != "1.25.0" {
+	if module.Module.Mod.Path != "example.com/generated" || module.Go.Version != "1.26.0" {
 		t.Fatal("incorrect generated module identity or Go version")
 	}
 

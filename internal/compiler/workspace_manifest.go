@@ -3,7 +3,9 @@ package compiler
 import (
 	"errors"
 	"fmt"
+	"go/version"
 	"path/filepath"
+	"slices"
 
 	"golang.org/x/mod/modfile"
 )
@@ -20,6 +22,11 @@ var (
 // separately staged generated module, added as a workspace member.
 func RelocateWorkspaceManifest(data []byte, originalDir, runtimeDir string,
 	relocations map[string]string) ([]byte, error) {
+	return relocateWorkspaceManifest(data, originalDir, runtimeDir, relocations, nil)
+}
+
+func relocateWorkspaceManifest(data []byte, originalDir, runtimeDir string,
+	relocations map[string]string, runtimeGo *modfile.Go) ([]byte, error) {
 	if !filepath.IsAbs(originalDir) || !filepath.IsAbs(runtimeDir) {
 		return nil, errRelativeWorkspaceDirectories
 	}
@@ -27,6 +34,11 @@ func RelocateWorkspaceManifest(data []byte, originalDir, runtimeDir string,
 	work, err := modfile.ParseWork("go.work", data, nil)
 	if err != nil {
 		return nil, fmt.Errorf("parse workspace manifest: %w", err)
+	}
+
+	err = applyWorkspaceRuntimeMinimum(work, runtimeGo)
+	if err != nil {
+		return nil, err
 	}
 
 	uses, err := relocatedWorkspaceUses(work.Use, originalDir, runtimeDir, relocations)
@@ -44,6 +56,35 @@ func RelocateWorkspaceManifest(data []byte, originalDir, runtimeDir string,
 	work.Cleanup()
 
 	return modfile.Format(work.Syntax), nil
+}
+
+func applyWorkspaceRuntimeMinimum(work *modfile.WorkFile, runtimeGo *modfile.Go) error {
+	// Go uses 1.18 for a go.work file without a go directive.
+	original := "go1.18"
+	if work.Go != nil {
+		original = "go" + work.Go.Version
+	}
+
+	if runtimeGo == nil || version.Compare(original, "go"+runtimeGo.Version) >= 0 {
+		return nil
+	}
+
+	err := work.AddGoStmt(runtimeGo.Version)
+	if err != nil {
+		return fmt.Errorf("set isolated workspace Go version: %w", err)
+	}
+
+	// Raising the module loader's minimum must preserve the application's Go compatibility defaults.
+	if slices.ContainsFunc(work.Godebug, func(setting *modfile.Godebug) bool { return setting.Key == "default" }) {
+		return nil
+	}
+
+	err = work.AddGodebug("default", original)
+	if err != nil {
+		return fmt.Errorf("preserve isolated workspace Go compatibility defaults: %w", err)
+	}
+
+	return nil
 }
 
 func copiedWorkspacePath(path, originalDir string, relocations map[string]string) (string, error) {

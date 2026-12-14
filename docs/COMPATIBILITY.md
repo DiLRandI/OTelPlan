@@ -14,7 +14,7 @@ versions are separate identities.
 | CLI JSON | `apiVersion: otelplan.io/cli/v1alpha1`. Common envelope with command-specific data; see [CLI contracts](CLI.md#json-and-diagnostics). |
 | Diagnostics | Stable `OTP` category codes and process exits. Message wording is for humans; codes and exits have different purposes. |
 | Backend | Exact OTelC v1.1.0 and its documented capability limits. Compile/build verify the selected executable. |
-| Go/platform | Go 1.27.4 or a later 1.27.x patch on Linux. See the [tested support matrix](OTELC_BACKEND.md#support-matrix). |
+| Go/platform | Go 1.27.5 or a later 1.27.x patch on Linux. See the [tested support matrix](OTELC_BACKEND.md#support-matrix). |
 
 Unknown policy fields and unsupported policy/lock versions fail validation rather
 than being silently interpreted. Changing only an `apiVersion` string does not
@@ -212,7 +212,7 @@ instrumented builds. Candidate acceptance covers these interfaces:
 | --- | --- |
 | Commands | `init`, `scan`, `inspect`, `explain`, `validate`, `lock`, `diff`, `compile`, `build`, and `version` with the documented CLI flags, exit codes, and JSON envelope. |
 | Policy | Exact functions and methods selected by names, packages, files, globs, and structural interfaces. Exclusions, rule provenance, advisory discovery, and explicit capture follow the policy reference. |
-| Build | Go 1.27.4 or a later 1.27.x patch on Linux. The distributed archive is Linux/amd64. Build isolation covers modules, workspaces, local replacements, and verified vendoring. |
+| Build | Go 1.27.5 or a later 1.27.x patch on Linux. The distributed archive is Linux/amd64. Build isolation covers modules, workspaces, local replacements, and verified vendoring. |
 | Backend | Exact OTelC v1.1.0. Context, errors, capture, generics, variadics, and panic handling have the limits in the [backend support matrix](OTELC_BACKEND.md#support-matrix). Applications provide their own SDK and exporter. |
 | Reproducibility | Deterministic resolution locks and generated bundles. Check and diff are read-only. Locked builds compare the recorded resolution before running the backend. |
 

@@ -123,6 +123,10 @@ func TestDecodeDefaultOutputMetadata(t *testing.T) {
 	}{
 		{name: "versioned module", data: `{ "Name":"main", "ImportPath":"example.com/tool/v2" }`,
 			want: "tool", invalid: false},
+		{name: "versioned package in gopkg.in module", data: `{"Name":"main","ImportPath":"gopkg.in/app.v1/cmd/tool/v2"}`,
+			want: "tool", invalid: false},
+		{name: "non-version package suffix", data: `{"Name":"main","ImportPath":"example.com/tool/v01"}`,
+			want: "v01", invalid: false},
 		{name: "cgo command", data: `{ "Name":"main", "ImportPath":"command-line-arguments", "CgoFiles":["native.go"] }`,
 			want: "native", invalid: false},
 		{name: "Go file first", data: `{ "Name":"main", "ImportPath":"command-line-arguments",` +
@@ -143,7 +147,7 @@ func TestDecodeDefaultOutputMetadata(t *testing.T) {
 	}
 }
 
-func TestDecodePreviewBuildOutputs(t *testing.T) {
+func TestDecodeExplicitBuildOutputs(t *testing.T) {
 	t.Parallel()
 
 	testCases := []struct {
@@ -161,6 +165,16 @@ func TestDecodePreviewBuildOutputs(t *testing.T) {
 {"Name":"main","ImportPath":"example.com/a"}
 {"Name":"main","ImportPath":"example.com/a"}`,
 			want: []string{"a", "z"},
+		},
+		{
+			name: "distinct commands share a name", goos: "linux", directory: true, invalid: true,
+			data: `{"Name":"main","ImportPath":"example.com/cmd/worker"}
+{"Name":"main","ImportPath":"example.com/tools/worker"}`, want: nil,
+		},
+		{
+			name: "versioned command name conflict", goos: "linux", directory: true, invalid: true,
+			data: `{"Name":"main","ImportPath":"gopkg.in/app.v1/cmd/worker/v2"}
+{"Name":"main","ImportPath":"example.com/tools/worker"}`, want: nil,
 		},
 		{
 			name: "versioned module", goos: "linux", directory: true, invalid: false,
@@ -211,7 +225,7 @@ func TestDecodePreviewBuildOutputs(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := decodePreviewBuildOutputs([]byte(testCase.data), testCase.goos, testCase.directory)
+			got, err := decodeExplicitBuildOutputs([]byte(testCase.data), testCase.goos, testCase.directory)
 			if (err != nil) != testCase.invalid || !slices.Equal(got, testCase.want) {
 				t.Fatalf("outputs=%v error=%v; want outputs=%v invalid=%t", got, err, testCase.want, testCase.invalid)
 			}

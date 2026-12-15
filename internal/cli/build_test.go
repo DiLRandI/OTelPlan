@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"debug/buildinfo"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +42,7 @@ func TestBuildCLILockedWithPinnedBackend(t *testing.T) {
 	prepareOfflineIntegration(t)
 	t.Setenv("GOFLAGS", "-trimpath -buildvcs=false")
 	root := pinnedBuildFixture(t)
+	setPinnedBuildGodebug(t, root)
 	runLockedBuildIntegration(t, []string{"lock", "--root", root, "--offline", "--format=json"})
 	original := testenv.SnapshotFiles(t, root)
 	destination := filepath.Join(t.TempDir(), "probe")
@@ -70,7 +73,41 @@ func TestBuildCLILockedWithPinnedBackend(t *testing.T) {
 
 	assertPinnedArtifact(t, built, destination)
 	assertPinnedTrace(t, destination)
+	assertPinnedBuildGodebug(t, destination)
 	testenv.AssertFilesUnchanged(t, original, testenv.SnapshotFiles(t, root))
+}
+
+func setPinnedBuildGodebug(t *testing.T, root string) {
+	t.Helper()
+
+	directory := openIntegrationDirectory(t, root)
+
+	manifest, err := directory.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = directory.WriteFile("go.mod", append(manifest, "\ngodebug randseednop=0\n"...), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertPinnedBuildGodebug(t *testing.T, destination string) {
+	t.Helper()
+
+	info, err := buildinfo.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, setting := range info.Settings {
+		if setting.Key == "DefaultGODEBUG" && slices.Contains(strings.Split(setting.Value, ","), "randseednop=0") {
+			return
+		}
+	}
+
+	t.Fatalf("instrumented binary lost module godebug setting: %v", info.Settings)
 }
 
 func runLockedBuildIntegration(t *testing.T, args []string) json.RawMessage {

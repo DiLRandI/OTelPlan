@@ -89,6 +89,74 @@ func TestGraphDigestRelocationAndImmutability(t *testing.T) {
 	}
 }
 
+func TestGraphDigestTracksEffectiveGodebug(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []string{"module", "workspace"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+
+			code := graphFixture(t)
+
+			filename := "go.work"
+
+			if kind == "module" {
+				code.WorkspaceFile = ""
+				filename = filepath.Join("app", "go.mod")
+			}
+
+			root, err := os.OpenRoot(code.ModuleRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			defer func() { _ = root.Close() }()
+
+			manifest, err := root.ReadFile(filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			original := graphDigestWithManifest(t, root, code, filename,
+				string(manifest)+"godebug randseednop=1\ngodebug randseednop=0\n")
+			reordered := graphDigestWithManifest(t, root, code, filename,
+				string(manifest)+"godebug (\nrandseednop=0\nrandseednop=1\n)\n")
+
+			if original == reordered {
+				t.Fatal("changing the winning godebug directive did not affect the digest")
+			}
+
+			effectiveOnly := graphDigestWithManifest(t, root, code, filename,
+				string(manifest)+"godebug randseednop=0\n")
+			if original != effectiveOnly {
+				t.Fatal("discarding a shadowed godebug directive affected the digest")
+			}
+
+			effectiveBlock := graphDigestWithManifest(t, root, code, filename,
+				string(manifest)+"godebug randseednop=1\n")
+			if reordered != effectiveBlock {
+				t.Fatal("discarding a shadowed godebug directive in a block affected the digest")
+			}
+		})
+	}
+}
+
+func graphDigestWithManifest(t *testing.T, root *os.Root, code *model.CodeModel, filename, manifest string) string {
+	t.Helper()
+
+	err := root.WriteFile(filename, []byte(manifest), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	digest, err := lockfile.GraphDigest(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return digest
+}
+
 func TestGraphDigestTracksBuildInputs(t *testing.T) {
 	t.Parallel()
 

@@ -34,6 +34,7 @@ func TestBuildDryRunPreflightsWithoutExecutingOrPublishing(t *testing.T) {
 	reply, output, args := runInitialBuildDryRun(t, root)
 	assertInitialBuildDryRun(t, root, reply)
 
+	assertBuildDryRunRejectsInvalidParallelism(t, root, warmCache)
 	assertBuildDryRunRepeated(t, args, output)
 	assertBuildDryRunText(t, root, args)
 	assertBuildDryRunDefaultOutput(t, root, warmCache)
@@ -44,6 +45,20 @@ func TestBuildDryRunPreflightsWithoutExecutingOrPublishing(t *testing.T) {
 	assertBuildDryRunOutputSafety(t, root)
 	assertBuildDryRunCancellation(t, root)
 	testenv.AssertFilesUnchanged(t, original, testenv.SnapshotFiles(t, root))
+}
+
+func assertBuildDryRunRejectsInvalidParallelism(t *testing.T, root, cache string) {
+	t.Helper()
+
+	args := []string{"build", "--root", root, "--dry-run", "--offline", "--format=json",
+		"--cache-dir", cache, "--", "-p=0", "."}
+
+	var stdout, stderr bytes.Buffer
+
+	if code := cli.Run(t.Context(), args, &stdout, &stderr); code != 2 ||
+		!strings.Contains(stdout.String(), "build flag -p requires a positive integer") {
+		t.Fatalf("invalid parallelism was not rejected as usage error: exit=%d stdout=%s stderr=%s", code, &stdout, &stderr)
+	}
 }
 
 func warmBuildCache(t *testing.T, root, cache string) {

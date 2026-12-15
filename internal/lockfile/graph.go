@@ -135,7 +135,7 @@ func moduleManifest(filename string) ([]string, error) {
 
 	normalizeReplacements(parsed.Replace)
 
-	return manifestLines(parsed.Syntax), nil
+	return manifestLines(parsed.Syntax, parsed.Godebug), nil
 }
 
 func normalizeReplacements(replacements []*modfile.Replace) {
@@ -154,16 +154,22 @@ func normalizeReplacements(replacements []*modfile.Replace) {
 	}
 }
 
-func manifestLines(syntax *modfile.FileSyntax) []string {
+func manifestLines(syntax *modfile.FileSyntax, godebug []*modfile.Godebug) []string {
+	shadowed := shadowedGodebugLines(godebug)
+
 	var lines []string
 
 	for _, statement := range syntax.Stmt {
 		switch node := statement.(type) {
 		case *modfile.Line:
-			lines = append(lines, strings.Join(node.Token, " "))
+			if !shadowed[node] {
+				lines = append(lines, strings.Join(node.Token, " "))
+			}
 		case *modfile.LineBlock:
 			for _, line := range node.Line {
-				lines = append(lines, strings.Join(node.Token, " ")+" "+strings.Join(line.Token, " "))
+				if !shadowed[line] {
+					lines = append(lines, strings.Join(node.Token, " ")+" "+strings.Join(line.Token, " "))
+				}
 			}
 		}
 	}
@@ -171,6 +177,26 @@ func manifestLines(syntax *modfile.FileSyntax) []string {
 	sort.Strings(lines)
 
 	return lines
+}
+
+// Go uses the last godebug directive for each key. Discard earlier values before sorting.
+func shadowedGodebugLines(settings []*modfile.Godebug) map[*modfile.Line]bool {
+	if len(settings) <= 1 {
+		return nil
+	}
+
+	last := make(map[string]*modfile.Line, len(settings))
+	shadowed := make(map[*modfile.Line]bool)
+
+	for _, setting := range settings {
+		if previous := last[setting.Key]; previous != nil {
+			shadowed[previous] = true
+		}
+
+		last[setting.Key] = setting.Syntax
+	}
+
+	return shadowed
 }
 
 func optionalLines(filename string) ([]string, error) {
@@ -404,7 +430,7 @@ func fingerprintWorkspace(filename string) (graphWorkspace, error) {
 	}
 
 	normalizeReplacements(work.Replace)
-	workspace.Manifest = manifestLines(work.Syntax)
+	workspace.Manifest = manifestLines(work.Syntax, work.Godebug)
 
 	workspace.Sums, err = optionalLines(filename + ".sum")
 	if err != nil {

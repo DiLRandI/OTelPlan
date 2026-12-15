@@ -78,6 +78,24 @@ func TestLockCommandsAndDrift(t *testing.T) {
 	assertEqualFile(t, fsRoot, "go.mod", files["go.mod"])
 }
 
+func TestLockCheckRejectsChangedEffectiveGodebug(t *testing.T) {
+	t.Parallel()
+
+	root, files := lockContractFixture(t)
+	fsRoot := openLockTestRoot(t, root)
+	writeLockTestFile(t, fsRoot, "go.mod", files["go.mod"]+"\ngodebug randseednop=1\ngodebug randseednop=0\n")
+	invoke(t, root, 0, "lock")
+	original := readLockTestFile(t, fsRoot, "otelplan.lock")
+	invoke(t, root, 0, "lock", "--check")
+
+	changed := files["go.mod"] + "\ngodebug randseednop=0\ngodebug randseednop=1\n"
+	writeLockTestFile(t, fsRoot, "go.mod", changed)
+
+	assertDiagnostic(t, invoke(t, root, 6, "lock", "--check"), "lockfile is missing or stale")
+	assertEqualFile(t, fsRoot, "otelplan.lock", string(original))
+	assertEqualFile(t, fsRoot, "go.mod", changed)
+}
+
 func TestLockUnreadablePathIsReportedWithoutMutation(t *testing.T) {
 	t.Parallel()
 

@@ -314,11 +314,11 @@ func planResolvedBuildOutput(ctx context.Context, request ResolvedBuildRequest, 
 func (output *resolvedBuildOutput) planNames(ctx context.Context, request ResolvedBuildRequest,
 	build PreparedBuildRequest, workingDir string, buildFlags []string) error {
 	if !request.DefaultOutput {
-		if !request.DryRun {
+		if !request.DryRun && !request.DirectoryOutput {
 			return nil
 		}
 
-		names, err := resolvedPreviewBuildOutputs(ctx, request, build, workingDir, buildFlags)
+		names, err := resolvedExplicitBuildOutputs(ctx, request, build, workingDir, buildFlags)
 		output.previewNames = names
 
 		return err
@@ -337,7 +337,7 @@ func (output *resolvedBuildOutput) planNames(ctx context.Context, request Resolv
 	return nil
 }
 
-func resolvedPreviewBuildOutputs(ctx context.Context, request ResolvedBuildRequest, build PreparedBuildRequest,
+func resolvedExplicitBuildOutputs(ctx context.Context, request ResolvedBuildRequest, build PreparedBuildRequest,
 	workingDir string, buildFlags []string) ([]string, error) {
 	packages := request.GoArgs[buildPackageStart(request.GoArgs):]
 
@@ -354,7 +354,7 @@ func resolvedPreviewBuildOutputs(ctx context.Context, request ResolvedBuildReque
 		return nil, err
 	}
 
-	return decodePreviewBuildOutputs(data, request.Code.EffectiveBuild.GOOS, request.DirectoryOutput)
+	return decodeExplicitBuildOutputs(data, request.Code.EffectiveBuild.GOOS, request.DirectoryOutput)
 }
 
 func resolvedDefaultBuildOutput(ctx context.Context, request ResolvedBuildRequest, build PreparedBuildRequest,

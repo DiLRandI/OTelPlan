@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,15 +69,7 @@ func buildCommand(ctx context.Context, opts options, args buildArguments, policy
 		DryRun: opts.dryRun,
 	})
 	if err != nil {
-		if opts.dryRun {
-			recordFailure(opts, model.CodeCompilationFailed, "preflight isolated workspace", err)
-
-			return buildFailure(exitCompilation, model.CodeCompilationFailed, "isolated build preflight failed")
-		}
-
-		recordFailure(opts, model.CodeCompilationFailed, "build isolated workspace", err)
-
-		return buildFailure(exitCompilation, model.CodeCompilationFailed, "isolated backend build failed")
+		return isolatedBuildFailure(opts, err)
 	}
 
 	defer func() { _ = os.RemoveAll(built.Dir) }()
@@ -91,6 +84,22 @@ func buildCommand(ctx context.Context, opts options, args buildArguments, policy
 	}
 
 	return destination.publishAll(opts, backend, built.Files, destinations)
+}
+
+func isolatedBuildFailure(opts options, err error) (any, int, model.DiagnosticErrorList) {
+	if errors.Is(err, compiler.ErrDuplicateBuildOutputName) {
+		return buildFailure(exitUsage, model.CodeInvalidPolicy, err.Error())
+	}
+
+	if opts.dryRun {
+		recordFailure(opts, model.CodeCompilationFailed, "preflight isolated workspace", err)
+
+		return buildFailure(exitCompilation, model.CodeCompilationFailed, "isolated build preflight failed")
+	}
+
+	recordFailure(opts, model.CodeCompilationFailed, "build isolated workspace", err)
+
+	return buildFailure(exitCompilation, model.CodeCompilationFailed, "isolated backend build failed")
 }
 
 func checkBuildResolution(opts options, policy *model.Policy, code *model.CodeModel,

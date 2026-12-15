@@ -7,16 +7,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"golang.org/x/mod/module"
 )
 
 const targetQueryVendorMode = "vendor"
+
+// ErrDuplicateBuildOutputName identifies distinct commands that resolve to the same output name.
+var ErrDuplicateBuildOutputName = errors.New("multiple build packages would write the same executable")
 
 var (
 	errCommandWithoutSources        = errors.New("command has no source files")
@@ -172,7 +174,7 @@ func decodeBuildTargets(data []byte) ([]buildTargetInfo, error) {
 	}
 }
 
-func decodePreviewBuildOutputs(data []byte, goos string, directory bool) ([]string, error) {
+func decodeExplicitBuildOutputs(data []byte, goos string, directory bool) ([]string, error) {
 	packages, err := decodeBuildTargets(data)
 	if err != nil {
 		return nil, err
@@ -186,7 +188,11 @@ func decodePreviewBuildOutputs(data []byte, goos string, directory bool) ([]stri
 		return []string{""}, nil
 	}
 
-	names := make([]string, 0, len(packages))
+	return directoryBuildOutputNames(packages, goos)
+}
+
+func directoryBuildOutputNames(packages []buildTargetInfo, goos string) ([]string, error) {
+	owners := make(map[string]string, len(packages))
 	for _, pkg := range packages {
 		if pkg.Name != "main" {
 			continue
@@ -201,16 +207,18 @@ func decodePreviewBuildOutputs(data []byte, goos string, directory bool) ([]stri
 			name += ".exe"
 		}
 
-		names = append(names, name)
+		if owner, exists := owners[name]; exists && owner != pkg.ImportPath {
+			return nil, fmt.Errorf("%w %q", ErrDuplicateBuildOutputName, name)
+		}
+
+		owners[name] = pkg.ImportPath
 	}
 
-	if len(names) == 0 {
+	if len(owners) == 0 {
 		return nil, errDirectoryBuildWithoutMain
 	}
 
-	slices.Sort(names)
-
-	return slices.Compact(names), nil
+	return slices.Sorted(maps.Keys(owners)), nil
 }
 
 func executableTargetName(pkg buildTargetInfo) (string, error) {
@@ -225,10 +233,26 @@ func executableTargetName(pkg buildTargetInfo) (string, error) {
 		}
 	}
 
-	prefix, suffix, versioned := module.SplitPathVersion(pkg.ImportPath)
-	if versioned && strings.HasPrefix(suffix, "/v") {
-		return path.Base(prefix), nil
+	directory, name := path.Split(pkg.ImportPath)
+	if directory != "" && isBuildVersionElement(name) {
+		return path.Base(directory), nil
 	}
 
-	return path.Base(pkg.ImportPath), nil
+	return name, nil
+}
+
+// Go strips a final version element such as v2 or v10 when naming an executable.
+func isBuildVersionElement(name string) bool {
+	major, ok := strings.CutPrefix(name, "v")
+	if !ok || major == "" || major[0] == '0' || major == "1" {
+		return false
+	}
+
+	for _, digit := range major {
+		if digit < '0' || digit > '9' {
+			return false
+		}
+	}
+
+	return true
 }

@@ -39,6 +39,7 @@ func TestBuildDryRunPreflightsWithoutExecutingOrPublishing(t *testing.T) {
 	assertBuildDryRunText(t, root, args)
 	assertBuildDryRunDefaultOutput(t, root, warmCache)
 	assertBuildDryRunDirectory(t, root)
+	assertBuildRejectsDuplicateCommandNames(t, root)
 	assertBuildDryRunLibrary(t, root)
 	assertBuildDryRunMissingCache(t, root)
 	assertBuildNormalFailure(t, root)
@@ -191,6 +192,28 @@ func assertBuildDryRunLibrary(t *testing.T, root string) {
 
 	if !reply.Data.DryRun || len(reply.Data.Outputs) != 0 {
 		t.Fatalf("library preview outputs=%v", reply.Data.Outputs)
+	}
+}
+
+func assertBuildRejectsDuplicateCommandNames(t *testing.T, root string) {
+	t.Helper()
+
+	for _, flags := range [][]string{{"--dry-run"}, nil} {
+		args := append([]string{"build", "--root", root, "--offline", "--format=json"}, flags...)
+		args = append(args, "--", "-buildvcs=false", "-o", "conflicting/", "./cmd/worker", "./tools/worker")
+
+		var stdout, stderr bytes.Buffer
+
+		if code := cli.Run(t.Context(), args, &stdout, &stderr); code != 2 ||
+			!strings.Contains(stdout.String(), "multiple build packages would write the same executable") {
+			t.Fatalf("conflicting build names were accepted: flags=%v exit=%d stdout=%s stderr=%s",
+				flags, code, &stdout, &stderr)
+		}
+	}
+
+	_, err := os.Stat(filepath.Join(root, "conflicting"))
+	if !os.IsNotExist(err) {
+		t.Fatalf("conflicting build wrote its destination: %v", err)
 	}
 }
 
@@ -369,6 +392,15 @@ import "context"
 func Run(context.Context) error { return nil }
 `,
 		"cmd/worker/main.go": `package main
+
+import (
+	"context"
+	"example.com/dryrun/ops"
+)
+
+func main() { _ = ops.Run(context.Background()) }
+`,
+		"tools/worker/main.go": `package main
 
 import (
 	"context"

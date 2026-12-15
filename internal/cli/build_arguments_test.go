@@ -83,6 +83,8 @@ func TestParseBuildArgumentsAcceptedValues(t *testing.T) {
 		{"-mod=mod"},
 		{"-mod=readonly"},
 		{"-mod=vendor"},
+		{"--p=0x2"},
+		{"-p=0", "-p", "2", "."},
 		{"main.go", "helper.go"},
 	} {
 		_, err := parseBuildArguments(args)
@@ -126,6 +128,10 @@ func TestParseBuildArgumentsErrors(t *testing.T) {
 			message: "build flag -o requires a value",
 		},
 		{name: "invalid boolean", args: []string{"-race=private-secret"}, message: "invalid boolean build flag -race"},
+		{
+			name: "invalid concurrency", args: []string{"-p=private-secret", "-p=2"},
+			message: "validate build execution flags: build flag -p requires a positive integer",
+		},
 		{name: "invalid module mode", args: []string{"-mod=private-secret"}, message: "invalid build module mode"},
 		{
 			name:    "invalid module file",

@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/DiLRandI/OTelPlan/internal/compiler"
+	"github.com/DiLRandI/OTelPlan/internal/model"
 )
 
 const buildTagsFlag = "-tags"
@@ -36,7 +39,7 @@ func parseBuildArguments(args []string) (buildArguments, error) {
 			result.Packages = append([]string(nil), remaining...)
 			result.GoArgs = append(result.GoArgs, result.Packages...)
 
-			return result, nil
+			break
 		}
 
 		remaining = remaining[1:]
@@ -44,17 +47,12 @@ func parseBuildArguments(args []string) (buildArguments, error) {
 
 		switch name {
 		case "-o", "-p", buildTagsFlag, "-mod", "-modfile":
-			parsedValue, tail, err := buildFlagValue(name, value, hasValue, remaining)
+			tail, err := result.consumeValueBuildFlag(name, value, hasValue, remaining)
 			if err != nil {
 				return empty, err
 			}
 
 			remaining = tail
-
-			err = result.appendValueBuildFlag(name, parsedValue)
-			if err != nil {
-				return empty, err
-			}
 		case "-race", "-msan", "-asan", "-trimpath", "-buildvcs", "-a", "-v", "-x":
 			err := result.appendBooleanBuildFlag(name, value, hasValue)
 			if err != nil {
@@ -65,7 +63,25 @@ func parseBuildArguments(args []string) (buildArguments, error) {
 		}
 	}
 
+	// Flags used for analysis are separate from the arguments passed here.
+	var environment model.BuildEnvironment
+
+	err := compiler.ValidateBuildArguments(result.GoArgs, environment)
+	if err != nil {
+		return empty, fmt.Errorf("validate build execution flags: %w", err)
+	}
+
 	return result, nil
+}
+
+func (result *buildArguments) consumeValueBuildFlag(name, value string, hasValue bool,
+	remaining []string) ([]string, error) {
+	parsedValue, tail, err := buildFlagValue(name, value, hasValue, remaining)
+	if err != nil {
+		return nil, err
+	}
+
+	return tail, result.appendValueBuildFlag(name, parsedValue)
 }
 
 func splitBuildFlag(argument string) (string, string, bool) {

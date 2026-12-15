@@ -22,6 +22,8 @@ func TestValidateBuildArguments(t *testing.T) {
 		{"-o", "binary with spaces", "./cmd/app"},
 		{"-race", "--tags=b,a,a", "-mod=readonly", "-buildvcs=false", "."},
 		{"-p", "2", "-a", "./..."},
+		{"--p=0x2", "."},
+		{"-p=0", "-p", "2", "."},
 	} {
 		err := compiler.ValidateBuildArguments(args, *build)
 		if err != nil {
@@ -64,6 +66,16 @@ func TestBuildArgumentBoundariesAndErrorMessages(t *testing.T) {
 		{name: "missing tags", args: []string{"-tags"}, message: "build flag -tags requires a value"},
 		{name: "empty output", args: []string{"-o="}, message: "build flag -o requires a value"},
 		{name: "empty concurrency", args: []string{"--p="}, message: "build flag -p requires a value"},
+		{name: "zero concurrency", args: []string{"-p=0"}, message: "build flag -p requires a positive integer"},
+		{name: "negative concurrency", args: []string{"-p", "-1"}, message: "build flag -p requires a positive integer"},
+		{
+			name: "zero final concurrency", args: []string{"-p=2", "--p=0", "."},
+			message: "build flag -p requires a positive integer",
+		},
+		{
+			name: "overflowing concurrency", args: []string{"-p=9223372036854775808"},
+			message: "build flag -p requires a positive integer",
+		},
 		{name: "invalid boolean", args: []string{"-a=invalid"}, message: "invalid boolean build flag"},
 		{name: "changed semantic", args: []string{"-race"}, message: "build flag -race differs from analysis"},
 		{name: "package terminates flags", args: []string{".", "-race"}, message: ""},
@@ -116,7 +128,7 @@ func TestBuildArgumentDiagnosticsOmitFlagValues(t *testing.T) {
 
 	const sensitive = "private-value-must-not-be-printed"
 
-	for _, flag := range []string{"-race", "-tags", "-mod", "-a", "-overlay"} {
+	for _, flag := range []string{"-race", "-tags", "-mod", "-a", "-overlay", "-p"} {
 		err := compiler.ValidateBuildArguments([]string{flag + "=" + sensitive}, *build)
 		if err == nil || strings.Contains(err.Error(), sensitive) {
 			t.Fatal("invalid build input was accepted or exposed its value", err)

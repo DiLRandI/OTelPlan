@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -22,14 +23,35 @@ var (
 	errBuildTagsMismatch        = errors.New("build tags differ from analysis")
 	errBuildModuleModeMismatch  = errors.New("build module mode differs from analysis")
 	errInvalidBooleanBuildFlag  = errors.New("invalid boolean build flag")
+	errInvalidBuildParallelism  = errors.New("build flag -p requires a positive integer")
 	errUnsupportedBuildOverride = errors.New(
 		"unsupported build flag; compiler and source-selection overrides require analysis support",
 	)
 )
 
-// ValidateBuildArguments rejects overrides of the recorded analysis configuration.
+type buildArgumentValidation struct {
+	environment model.BuildEnvironment
+	parallelism int64
+}
+
+// ValidateBuildArguments rejects invalid flags and overrides of the recorded analysis configuration.
 func ValidateBuildArguments(args []string, build model.BuildEnvironment) error {
-	semantic := semanticBuildFlags(build.SemanticFlags)
+	validation := buildArgumentValidation{environment: build, parallelism: 1}
+
+	err := validation.validateArguments(args)
+	if err != nil {
+		return err
+	}
+
+	if validation.parallelism <= 0 {
+		return errInvalidBuildParallelism
+	}
+
+	return nil
+}
+
+func (validation *buildArgumentValidation) validateArguments(args []string) error {
+	semantic := semanticBuildFlags(validation.environment.SemanticFlags)
 
 	for len(args) > 0 {
 		argument := args[0]
@@ -63,7 +85,7 @@ func ValidateBuildArguments(args []string, build model.BuildEnvironment) error {
 			return err
 		}
 
-		err = validateBuildFlag(name, value, hasValue, build)
+		err = validation.validateFlag(name, value, hasValue)
 		if err != nil {
 			return err
 		}
@@ -105,17 +127,19 @@ func buildArgumentValue(name, value string, hasValue bool, remaining []string) (
 	return value, remaining, nil
 }
 
-func validateBuildFlag(name, value string, hasValue bool, build model.BuildEnvironment) error {
+func (validation *buildArgumentValidation) validateFlag(name, value string, hasValue bool) error {
 	switch name {
-	case "-o", "-p":
+	case "-o":
 		return nil
+	case "-p":
+		return validation.setParallelism(value)
 	case buildTagsFlag:
 		tags := strings.FieldsFunc(value, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
-		if !slices.Equal(normalizedBuildTags(tags), normalizedBuildTags(build.BuildTags)) {
+		if !slices.Equal(normalizedBuildTags(tags), normalizedBuildTags(validation.environment.BuildTags)) {
 			return errBuildTagsMismatch
 		}
 	case "-mod":
-		if value != build.ModuleMode {
+		if value != validation.environment.ModuleMode {
 			return errBuildModuleModeMismatch
 		}
 	case "-a", "-v", "-x":
@@ -123,6 +147,18 @@ func validateBuildFlag(name, value string, hasValue bool, build model.BuildEnvir
 	default:
 		return errUnsupportedBuildOverride
 	}
+
+	return nil
+}
+
+func (validation *buildArgumentValidation) setParallelism(value string) error {
+	workers, err := strconv.ParseInt(value, 0, strconv.IntSize)
+	if err != nil {
+		return errInvalidBuildParallelism
+	}
+
+	// Go checks positivity after parsing all flags, so the last -p value wins.
+	validation.parallelism = workers
 
 	return nil
 }

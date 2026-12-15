@@ -43,7 +43,7 @@ func TestGeneratedRulesWithPinnedBackend(t *testing.T) {
 	original := lifecycleSources(t, root)
 	buildBaselineLifecycleProbe(t, root)
 
-	for _, mode := range []string{"nil", "nil-preserved", "nil-method", "nil-panic"} {
+	for _, mode := range []string{"nil", "nil-preserved", "nil-method", "typed-nil", "nil-panic"} {
 		checkGeneratedLifecycle(t, root.Name(), mode)
 	}
 
@@ -55,7 +55,7 @@ func TestGeneratedRulesWithPinnedBackend(t *testing.T) {
 
 	for _, mode := range []string{
 		"nested", "method", "root", "nil", "nil-preserved", "nil-method",
-		"nil-panic", "unrecorded", "panic", "noop", "concurrent",
+		"typed-nil", "nil-panic", "unrecorded", "panic", "noop", "concurrent",
 	} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -114,7 +114,7 @@ func lifecyclePlan(t *testing.T, code *model.CodeModel) model.ResolvedPlan {
 
 	for _, name := range []string{
 		"Outer", "Inner", "(*Worker).Execute", "Root", "Unrecorded", "Crash",
-		"PreserveNil", "(*Worker).PreserveNil", "CrashIfNil",
+		"PreserveNil", "(*Worker).PreserveNil", "PreserveTypedNil", "CrashIfNil",
 	} {
 		symbol, exists := code.Symbol(model.SymbolID("example.com/probe/ops." + name))
 		if !exists {
@@ -387,7 +387,7 @@ func checkLifecycleSpans(t *testing.T, spans []lifecycleSpan, mode string) {
 
 func isNilLifecycleMode(mode string) bool {
 	switch mode {
-	case "nil", "nil-preserved", "nil-method", "nil-panic":
+	case "nil", "nil-preserved", "nil-method", "typed-nil", "nil-panic":
 		return true
 	default:
 		return false

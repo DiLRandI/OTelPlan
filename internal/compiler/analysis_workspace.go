@@ -114,6 +114,19 @@ func workspaceFromModuleAnalysis(code *model.CodeModel) (WorkspaceRequest, error
 		return request, err
 	}
 
+	if code.EffectiveBuild.ModFile != "" {
+		if !filepath.IsAbs(code.EffectiveBuild.ModFile) || !strings.HasSuffix(code.EffectiveBuild.ModFile, ".mod") {
+			return request, errInvalidAnalyzedAlternateManifest
+		}
+
+		request.AlternateModFiles = map[string]string{moduleDir: code.EffectiveBuild.ModFile}
+	}
+
+	module, err := readWorkspaceSourceModule(moduleDir, request.AlternateModFiles)
+	if err != nil {
+		return request, fmt.Errorf("read analyzed module for isolated workspace: %w", err)
+	}
+
 	syntax := new(modfile.FileSyntax)
 	syntax.Name = "go.work"
 	work := new(modfile.WorkFile)
@@ -129,16 +142,35 @@ func workspaceFromModuleAnalysis(code *model.CodeModel) (WorkspaceRequest, error
 		return request, fmt.Errorf("add analyzed application module: %w", err)
 	}
 
-	if code.EffectiveBuild.ModFile != "" {
-		if !filepath.IsAbs(code.EffectiveBuild.ModFile) || !strings.HasSuffix(code.EffectiveBuild.ModFile, ".mod") {
-			return request, errInvalidAnalyzedAlternateManifest
-		}
-
-		request.AlternateModFiles = map[string]string{moduleDir: code.EffectiveBuild.ModFile}
+	err = copyModuleGoDefaults(work, module)
+	if err != nil {
+		return request, err
 	}
 
 	request.OriginalWorkspaceDir = moduleDir
 	request.Workspace = modfile.Format(work.Syntax)
 
 	return request, nil
+}
+
+func copyModuleGoDefaults(work *modfile.WorkFile, module *modfile.File) error {
+	// A workspace uses its own godebug directives instead of those in go.mod.
+	for _, setting := range module.Godebug {
+		err := work.AddGodebug(setting.Key, setting.Value)
+		if err != nil {
+			return fmt.Errorf("copy module godebug setting into isolated workspace: %w", err)
+		}
+	}
+
+	// Go treats a module without a go directive as Go 1.16.
+	original := "go1.16"
+	if module.Go != nil {
+		original = "go" + module.Go.Version
+	}
+
+	if version.Lang(original) == version.Lang("go"+work.Go.Version) {
+		return nil
+	}
+
+	return preserveWorkspaceGoDefaults(work, original)
 }

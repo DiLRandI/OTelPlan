@@ -74,12 +74,15 @@ func applyWorkspaceRuntimeMinimum(work *modfile.WorkFile, runtimeGo *modfile.Go)
 		return fmt.Errorf("set isolated workspace Go version: %w", err)
 	}
 
-	// Raising the module loader's minimum must preserve the application's Go compatibility defaults.
+	return preserveWorkspaceGoDefaults(work, original)
+}
+
+func preserveWorkspaceGoDefaults(work *modfile.WorkFile, original string) error {
 	if slices.ContainsFunc(work.Godebug, func(setting *modfile.Godebug) bool { return setting.Key == "default" }) {
 		return nil
 	}
 
-	err = work.AddGodebug("default", original)
+	err := work.AddGodebug("default", original)
 	if err != nil {
 		return fmt.Errorf("preserve isolated workspace Go compatibility defaults: %w", err)
 	}

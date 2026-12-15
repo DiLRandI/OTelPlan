@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,13 +54,19 @@ func TestWorkspaceForModuleAnalysis(t *testing.T) {
 	t.Parallel()
 
 	code, root := analyzedModuleFixture(t)
+	files := map[string]string{
+		"go.mod":        "module example.com/app\n\ngo 1.27.0\n\ngodebug randseednop=1\n",
+		"alternate.mod": "module example.com/app\n\ngo 1.25.0\n\ngodebug (\n default=go1.24\n randseednop=0\n)\n",
+	}
+	writeRelocationFixture(t, root, files)
 
 	request, err := compiler.WorkspaceForAnalysis(code)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	assertSyntheticWorkspace(t, request.Workspace, root.Name())
+	assertSyntheticWorkspace(t, request.Workspace, root.Name(),
+		map[string]string{"default": "go1.24", "randseednop": "0"})
 
 	if request.AlternateModFiles[root.Name()] != code.EffectiveBuild.ModFile {
 		t.Fatal("alternate manifest mapped to analysis subdirectory")
@@ -71,9 +78,27 @@ func TestWorkspaceForModuleAnalysis(t *testing.T) {
 	}
 
 	entries, err := fs.ReadDir(root.FS(), ".")
-	if err != nil || len(entries) != 0 {
+	if err != nil || len(entries) != len(files) {
 		t.Fatal("planning wrote project files", err)
 	}
+
+	assertCopySourceUnchanged(t, root, files)
+}
+
+func TestWorkspaceForModuleAnalysisPreservesImplicitGoDefaults(t *testing.T) {
+	t.Parallel()
+
+	code, root := analyzedModuleFixture(t)
+	code.EffectiveBuild.ModFile = ""
+
+	writeRelocationFixture(t, root, map[string]string{"go.mod": "module example.com/app\n\ngo 1.23.0\n"})
+
+	request, err := compiler.WorkspaceForAnalysis(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertSyntheticWorkspace(t, request.Workspace, root.Name(), map[string]string{"default": "go1.23.0"})
 }
 
 func TestWorkspaceForExistingAnalysis(t *testing.T) {
@@ -176,7 +201,7 @@ func TestWorkspacePlanningInvalidIdentitySharesCause(t *testing.T) {
 	}
 }
 
-func assertSyntheticWorkspace(t *testing.T, data []byte, directory string) {
+func assertSyntheticWorkspace(t *testing.T, data []byte, directory string, wantGodebug map[string]string) {
 	t.Helper()
 
 	work, err := modfile.ParseWork("go.work", data, nil)
@@ -186,6 +211,15 @@ func assertSyntheticWorkspace(t *testing.T, data []byte, directory string) {
 
 	if work.Go.Version != "1.27.0" || len(work.Use) != 1 || work.Use[0].Path != directory {
 		t.Fatalf("wrong synthetic workspace: %s", data)
+	}
+
+	gotGodebug := make(map[string]string, len(work.Godebug))
+	for _, setting := range work.Godebug {
+		gotGodebug[setting.Key] = setting.Value
+	}
+
+	if !maps.Equal(gotGodebug, wantGodebug) {
+		t.Fatalf("synthetic workspace godebug = %v, want %v", gotGodebug, wantGodebug)
 	}
 }
 

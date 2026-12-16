@@ -49,6 +49,8 @@ func main() {
 		err = ops.PreserveNil(nil)
 	case "nil-method":
 		err = (&ops.Worker{}).PreserveNil(1, nil)
+	case "typed-nil":
+		err = ops.PreserveTypedNil((*ops.OptionalContext)(nil))
 	case "nil-panic":
 		recovered = catchNilPanic()
 	case "unrecorded":

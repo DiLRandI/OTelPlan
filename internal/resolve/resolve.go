@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 
 	"github.com/DiLRandI/OTelPlan/internal/model"
 	"github.com/DiLRandI/OTelPlan/internal/policy"
@@ -126,7 +127,7 @@ func targetFor(
 	contextStrategy, diagnostics := targetContext(instrumentationPolicy.Defaults.Context.Mode, rule.ID, symbol)
 
 	name, err := targetSpanName(instrumentationPolicy.Defaults.SpanName, rule.Span, symbol)
-	if err != nil || name == "" {
+	if err != nil || strings.TrimSpace(name) == "" {
 		diagnostics = append(diagnostics, resolutionDiagnostic(
 			model.CodeUnknownTemplateVar, rule.ID, symbol.ID,
 			"span template must produce a nonempty valid name",

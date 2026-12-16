@@ -90,6 +90,25 @@ func TestPolicyExecutionStrictWarningsPreventWrites(t *testing.T) {
 	}
 }
 
+func TestPolicyExecutionRejectsBlankResolvedSpanName(t *testing.T) {
+	t.Parallel()
+
+	policy := executionPolicy + "  span:\n    name: '  {{receiver}}  '\n"
+	source := "package app\nimport \"context\"\nfunc Run(context.Context) error { return nil }\n"
+
+	for _, args := range [][]string{{"validate", "--strict"}, {"lock"}, {"compile", "--dry-run"}, {"build", "--dry-run"}} {
+		t.Run(args[0], func(t *testing.T) {
+			t.Parallel()
+
+			root, directory, files := policyExecutionFixture(t, source, policy)
+			reply := policyExecutionReply(t.Context(), t, root, args, 5)
+			checkPolicyDiagnosticCodes(t, reply, []model.Code{model.CodeUnknownTemplateVar})
+			checkPolicyExecutionData(t, reply, false)
+			checkPolicyExecutionFiles(t, directory, files)
+		})
+	}
+}
+
 func TestPolicyExecutionStagePrecedence(t *testing.T) {
 	t.Parallel()
 

@@ -152,6 +152,19 @@ func TestResolveArgumentContextRecordsErrors(t *testing.T) {
 	}
 }
 
+func TestResolvePreservesSpacingInNonblankSpanName(t *testing.T) {
+	t.Parallel()
+
+	policyInput, code := resolverInputs()
+	policyInput.Rules[0].Span = &model.SpanConfig{Name: "  named operation  ", Kind: ""}
+
+	result := resolve.Resolve(policyInput, code)
+	if result.Diagnostics.HasErrors() || len(result.Plan.Targets) != 1 ||
+		result.Plan.Targets[0].SpanName != "  named operation  " {
+		t.Fatalf("nonblank span name changed: %+v", result)
+	}
+}
+
 func TestResolveMissingContextIsRejected(t *testing.T) {
 	t.Parallel()
 
